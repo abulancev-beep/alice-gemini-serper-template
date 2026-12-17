@@ -95,16 +95,14 @@ export default async function handler(req, res) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4200);
     const proto = "https:";
-    const domain = "models.github.ai";
-    const githubModelsUrl = proto + "//" + domain + "/inference/chat/completions";
+    const domain = "router.huggingface.co";
+    const githubModelsUrl = proto + "//" + domain + "/v1/chat/completions";
     const aiRes = await fetch(githubModelsUrl, {
       method: "POST",
       headers: {
-     "Authorization": `Bearer ${apiKey}`,
-     "Accept": "application/vnd.github+json",
-     "X-GitHub-Api-Version": "2022-11-28",
-     "Content-Type": "application/json"
-   },
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
       body: JSON.stringify({
         model,
         messages,
