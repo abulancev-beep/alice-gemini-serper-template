@@ -51,14 +51,16 @@ export default async function handler(req, res) {
   }
 
   let searchContext = "";
-  const needsSearch = /(сегодня|сейчас|курс|погода|новости|кто такой|сколько стоит|когда|в каком году|счет|матч)/i.test(utterance);
+  const isNews = /(новост|событ|произошл)/i.test(utterance);
+  const needsSearch = isNews || /(сегодня|сейчас|курс|погода|кто такой|сколько стоит|когда|в каком году|счет|матч)/i.test(utterance);
 
   if (serperKey && needsSearch) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 1800);
       const serperDomain = ["google", "serper", "dev"].join(".");
-      const serperUrl = "https://" + serperDomain + "/search";
+      const endpoint = isNews ? "/news" : "/search";
+      const serperUrl = "https://" + serperDomain + endpoint;
       const serperRes = await fetch(serperUrl, {
         method: "POST",
         headers: {
