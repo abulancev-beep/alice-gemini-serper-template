@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4200);
     const proto = "https:";
-    const domain = "router.huggingface.co";
+    const domain = ["api", "sambanova", "ai"].join(".");
     const githubModelsUrl = proto + "//" + domain + "/v1/chat/completions";
     const aiRes = await fetch(githubModelsUrl, {
       method: "POST",
