@@ -1,3 +1,5 @@
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(200).json({ status: "ok" });
@@ -33,15 +35,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gpt-4o-mini";
+  const authKey = process.env.GEMINI_API_KEY;
+  const model = process.env.GEMINI_MODEL || "GigaChat";
   const serperKey = process.env.SERPER_API_KEY;
 
-  if (!apiKey) {
+  if (!authKey) {
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Не задан токен в настройках сервера.",
+        text: "Не задан ключ GigaChat в настройках сервера.",
         end_session: false
       },
       session_state: { history }
@@ -54,8 +56,9 @@ export default async function handler(req, res) {
   if (serperKey && needsSearch) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1400);
-      const serperUrl = String.fromCharCode(104,116,116,112,115,58,47,47,103,111,111,103,108,101,46,115,101,114,112,101,114,46,100,101,118,47,115,101,97,114,99,104);
+      const timeoutId = setTimeout(() => controller.abort(), 1100);
+      const serperDomain = ["google", "serper", "dev"].join(".");
+      const serperUrl = "https://" + serperDomain + "/search";
       const serperRes = await fetch(serperUrl, {
         method: "POST",
         headers: {
@@ -77,45 +80,67 @@ export default async function handler(req, res) {
           searchContext = `\nАктуальная информация из поиска:\n${snippets}`;
         }
       }
-    } catch (e) {
-      // Игнорируем таймаут поиска
-    }
+    } catch (e) {}
   }
 
-  const messages = [
-    {
-      role: "system",
-      content: `Ты голосовой ассистент внутри Яндекс Станции. Отвечай на русском языке кратко, понятно и по делу (максимум 2–3 предложения, не длиннее 700 символов), без markdown-разметки, звездочек и списков.${searchContext}`
-    },
-    ...history.slice(-6),
-    { role: "user", content: utterance }
-  ];
-
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4200);
-    const proto = "https:";
-    const domain = ["api", "mistral", "ai"].join(".");
-    const githubModelsUrl = proto + "//" + domain + "/v1/chat/completions";
-    const aiRes = await fetch(githubModelsUrl, {
+    const rqUID = crypto.randomUUID();
+    const oauthDomain = ["ngw", "devices", "sberbank", "ru"].join(".");
+    const oauthUrl = "https://" + oauthDomain + ":9443/api/v2/oauth";
+
+    const tokenRes = await fetch(oauthUrl, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
+        "Authorization": `Basic ${authKey}`,
+        "RqUID": rqUID,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/json"
+      },
+      body: "scope=GIGACHAT_API_PERS"
+    });
+
+    if (!tokenRes.ok) {
+      return res.status(200).json({
+        version: "1.0",
+        response: {
+          text: `Ошибка авторизации GigaChat (${tokenRes.status}). Проверьте Authorization key.`,
+          end_session: false
+        },
+        session_state: { history }
+      });
+    }
+
+    const tokenData = await tokenRes.json();
+    const accessToken = tokenData.access_token;
+
+    const messages = [
+      {
+        role: "system",
+        content: `Ты голосовой ассистент внутри Яндекс Станции. Отвечай на русском языке кратко, понятно и по делу (максимум 2–3 предложения, не длиннее 700 символов), без markdown-разметки, звездочек и списков.${searchContext}`
+      },
+      ...history.slice(-6),
+      { role: "user", content: utterance }
+    ];
+
+    const chatDomain = ["gigachat", "devices", "sberbank", "ru"].join(".");
+    const chatUrl = "https://" + chatDomain + "/api/v1/chat/completions";
+
+    const aiRes = await fetch(chatUrl, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
       },
       body: JSON.stringify({
         model,
         messages,
         temperature: 0.6,
         max_tokens: 350
-      }),
-      signal: controller.signal
+      })
     });
-    clearTimeout(timeoutId);
 
     if (!aiRes.ok) {
-      const errText = await aiRes.text();
-      console.error("GitHub Models error:", aiRes.status, errText);
       return res.status(200).json({
         version: "1.0",
         response: {
@@ -146,11 +171,11 @@ export default async function handler(req, res) {
       session_state: { history: newHistory }
     });
   } catch (error) {
-    console.error("Request timeout or network error:", error);
+    console.error("GigaChat error:", error);
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Нейросеть думала слишком долго. Спросите еще раз покороче.",
+        text: "Не удалось соединиться с нейросетью. Попробуйте ещё раз.",
         end_session: false
       },
       session_state: { history }
