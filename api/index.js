@@ -81,8 +81,8 @@ export default async function handler(req, res) {
         const answerBox = serperData.answerBox?.answer || serperData.answerBox?.snippet || "";
         const list = serperData.news || serperData.organic || [];
         const snippets = list
-          .slice(0, 3)
-          .map((item) => `${item.title}: ${item.snippet}`)
+          .slice(0, 4)
+          .map((item) => `[${item.date || "свежее"}] ${item.title}: ${item.snippet}`)
           .join("\n");
         const combined = [answerBox, snippets].filter(Boolean).join("\n");
         if (combined) {
