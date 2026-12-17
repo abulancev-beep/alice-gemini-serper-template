@@ -1,3 +1,5 @@
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 const USER_PROFILE = `
 Постоянная информация о пользователе (всегда учитывай в ответах при необходимости, но не пересказывай и не навязывай без повода):
 - Имя: Алексей. Обращаться строго на «вы».
@@ -105,15 +107,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const authKey = process.env.GEMINI_API_KEY;
+  const model = process.env.GEMINI_MODEL || "GigaChat-3-Ultra";
   const serperKey = process.env.SERPER_API_KEY;
 
-  if (!apiKey) {
+  if (!authKey) {
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Не задан API-ключ Gemini в настройках сервера.",
+        text: "Не задан ключ GigaChat в настройках сервера.",
         end_session: false
       }
     });
@@ -165,46 +167,63 @@ export default async function handler(req, res) {
   }
 
   try {
+    const rqUID = crypto.randomUUID();
+    const oauthDomain = ["ngw", "devices", "sberbank", "ru"].join(".");
+    const oauthUrl = "https://" + oauthDomain + ":9443/api/v2/oauth";
+
+    const tokenRes = await fetch(oauthUrl, {
+      method: "POST",
+      headers: {
+        "Authorization": `Basic ${authKey}`,
+        "RqUID": rqUID,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/json"
+      },
+      body: "scope=GIGACHAT_API_PERS"
+    });
+
+    if (!tokenRes.ok) {
+      return res.status(200).json({
+        version: "1.0",
+        response: {
+          text: `Ошибка авторизации GigaChat (${tokenRes.status}). Проверьте Authorization key.`,
+          end_session: false
+        }
+      });
+    }
+
+    const tokenData = await tokenRes.json();
+    const accessToken = tokenData.access_token;
+
     const now = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full", timeStyle: "short" });
     const notesBlock = notes.length > 0
       ? `\nСохранённые голосовые заметки пользователя (обязательно учитывай их при ответе на связанные вопросы):\n- ${notes.join("\n- ")}`
       : "";
 
-    const systemInstructionText = `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${notesBlock}${searchContext}`;
-
-    const contents = [
-      ...history.slice(-12).map((msg) => ({
-        role: msg.role === "assistant" ? "model" : "user",
-        parts: [{ text: msg.content }]
-      })),
+    const messages = [
       {
-        role: "user",
-        parts: [{ text: utterance }]
-      }
+        role: "system",
+        content: `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${notesBlock}${searchContext}`
+      },
+      ...history.slice(-12),
+      { role: "user", content: utterance }
     ];
 
-    const isVertexKey = apiKey.startsWith("AQ.");
-    const googleHost = isVertexKey
-      ? ["aiplatform", "googleapis", "com"].join(".")
-      : ["generativelanguage", "googleapis", "com"].join(".");
-    const apiPath = isVertexKey
-      ? `/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
-      : `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const chatDomain = ["api", "giga", "chat"].join(".");
+    const chatUrl = "https://" + chatDomain + "/v1/chat/completions";
 
-    const aiRes = await fetch("https://" + googleHost + apiPath, {
+    const aiRes = await fetch(chatUrl, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Authorization": `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
       },
       body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstructionText }]
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.6,
-          maxOutputTokens: 350
-        }
+        model,
+        messages,
+        temperature: 0.6,
+        max_tokens: 350
       })
     });
 
@@ -212,14 +231,14 @@ export default async function handler(req, res) {
       return res.status(200).json({
         version: "1.0",
         response: {
-          text: `Ошибка Gemini (${aiRes.status}). Проверьте ключ и квоту в Google Cloud.`,
+          text: `Ошибка нейросети (${aiRes.status}). Попробуйте повторить вопрос.`,
           end_session: false
         }
       });
     }
 
     const data = await aiRes.json();
-    const reply = (data.candidates?.[0]?.content?.parts?.[0]?.text || "Не удалось сформировать ответ.")
+    const reply = (data.choices?.[0]?.message?.content || "Не удалось сформировать ответ.")
       .replace(/[*#_`]/g, "")
       .slice(0, 950);
 
@@ -241,11 +260,11 @@ export default async function handler(req, res) {
       }
     });
   } catch (error) {
-    console.error("Gemini error:", error);
+    console.error("GigaChat error:", error);
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Не удалось соединиться с Gemini. Попробуйте ещё раз.",
+        text: "Не удалось соединиться с нейросетью. Попробуйте ещё раз.",
         end_session: false
       }
     });
