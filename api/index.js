@@ -100,9 +100,11 @@ export default async function handler(req, res) {
     const aiRes = await fetch(githubModelsUrl, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
+     "Authorization": `Bearer ${apiKey}`,
+     "Accept": "application/vnd.github+json",
+     "X-GitHub-Api-Version": "2022-11-28",
+     "Content-Type": "application/json"
+   },
       body: JSON.stringify({
         model,
         messages,
