@@ -56,7 +56,7 @@ export default async function handler(req, res) {
   if (serperKey && needsSearch) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1100);
+      const timeoutId = setTimeout(() => controller.abort(), 1800);
       const serperDomain = ["google", "serper", "dev"].join(".");
       const serperUrl = "https://" + serperDomain + "/search";
       const serperRes = await fetch(serperUrl, {
@@ -116,7 +116,7 @@ export default async function handler(req, res) {
     const messages = [
       {
         role: "system",
-        content: `Ты голосовой ассистент внутри Яндекс Станции. Отвечай на русском языке кратко, понятно и по делу (максимум 2–3 предложения, не длиннее 700 символов), без markdown-разметки, звездочек и списков.${searchContext}`
+        content: `Ты голосовой ассистент внутри Яндекс Станции. Отвечай на русском языке кратко и по делу (2–3 предложения, до 700 символов), без markdown, звездочек и списков. Если ниже приведена «Актуальная информация из поиска», обязательно используй её для ответа как свежие данные из интернета.${searchContext}`
       },
       ...history.slice(-16),
       { role: "user", content: utterance }
