@@ -136,8 +136,8 @@ export default async function handler(req, res) {
       { role: "user", content: utterance }
     ];
 
-    const chatDomain = ["gigachat", "devices", "sberbank", "ru"].join(".");
-    const chatUrl = "https://" + chatDomain + "/api/v1/chat/completions";
+    const chatDomain = ["api", "giga", "chat"].join(".");
+    const chatUrl = "https://" + chatDomain + "/v1/chat/completions";
 
     const aiRes = await fetch(chatUrl, {
       method: "POST",
