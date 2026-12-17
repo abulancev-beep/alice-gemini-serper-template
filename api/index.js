@@ -93,9 +93,8 @@ export default async function handler(req, res) {
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3300);
-    const githubModelsUrl = String.fromCharCode(104,116,116,112,115,58,47,47,109,111,100,101,108,115,46,105,110,102,101,114,101,110,99,101,46,97,105,46,97,122,117,114,101,46,99,111,109,47,99,104,97,116,47,99,111,109,112,108,101,116,105,111,110,115);
-
+    const timeoutId = setTimeout(() => controller.abort(), 4200);
+    const githubModelsUrl = String.fromCharCode(104,116,116,112,115,58,47,47,109,111,100,101,108,115,46,103,105,116,104,117,98,46,97,105,47,105,110,102,101,114,101,110,99,101,47,99,104,97,116,47,99,111,109,112,108,101,116,105,111,110,115);
     const aiRes = await fetch(githubModelsUrl, {
       method: "POST",
       headers: {
