@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   }
 
   const authKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "GigaChat";
+  const model = process.env.GEMINI_MODEL || "GigaChat-Max";
   const serperKey = process.env.SERPER_API_KEY;
 
   if (!authKey) {
@@ -59,8 +59,7 @@ export default async function handler(req, res) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 1800);
       const serperDomain = ["google", "serper", "dev"].join(".");
-      const endpoint = isNews ? "/news" : "/search";
-      const serperUrl = "https://" + serperDomain + endpoint;
+      const serperUrl = "https://" + serperDomain + "/search";
       const serperRes = await fetch(serperUrl, {
         method: "POST",
         headers: {
@@ -74,6 +73,8 @@ export default async function handler(req, res) {
           num: 5,
           ...(isNews ? { tbs: "qdr:w" } : {})
         }),
+        signal: controller.signal
+      });
       clearTimeout(timeoutId);
 
       if (serperRes.ok) {
@@ -122,7 +123,7 @@ export default async function handler(req, res) {
     const tokenData = await tokenRes.json();
     const accessToken = tokenData.access_token;
 
-        const now = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full", timeStyle: "short" });
+    const now = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full", timeStyle: "short" });
     const messages = [
       {
         role: "system",
@@ -167,10 +168,10 @@ export default async function handler(req, res) {
       .slice(0, 950);
 
     const newHistory = [
-   ...history,
-   { role: "user", content: utterance.slice(0, 120) },
-   { role: "assistant", content: reply.slice(0, 150) }
- ].slice(-16);
+      ...history,
+      { role: "user", content: utterance.slice(0, 120) },
+      { role: "assistant", content: reply.slice(0, 150) }
+    ].slice(-16);
 
     return res.status(200).json({
       version: "1.0",
