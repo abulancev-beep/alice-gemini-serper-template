@@ -72,12 +72,14 @@ export default async function handler(req, res) {
 
       if (serperRes.ok) {
         const serperData = await serperRes.json();
+        const answerBox = serperData.answerBox?.answer || serperData.answerBox?.snippet || "";
         const snippets = (serperData.organic || [])
           .slice(0, 3)
           .map((item) => `${item.title}: ${item.snippet}`)
           .join("\n");
-        if (snippets) {
-          searchContext = `\nАктуальная информация из поиска:\n${snippets}`;
+        const combined = [answerBox, snippets].filter(Boolean).join("\n");
+        if (combined) {
+          searchContext = `\nАктуальная информация из поиска:\n${combined}`;
         }
       }
     } catch (e) {}
