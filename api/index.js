@@ -54,12 +54,15 @@ export default async function handler(req, res) {
   const isNews = /(новост|событ|произошл)/i.test(utterance);
   const needsSearch = isNews || /(сегодня|сейчас|курс|погода|кто такой|сколько стоит|когда|в каком году|счет|матч)/i.test(utterance);
 
-  if (serperKey && needsSearch) {
+    if (serperKey && needsSearch) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1800);
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
       const serperDomain = ["google", "serper", "dev"].join(".");
       const serperUrl = "https://" + serperDomain + "/search";
+      const cleanQuery = isNews
+        ? utterance.replace(/^(скажи|расскажи|найди|какие|дай)\s+/i, "") + " 2026"
+        : utterance;
       const serperRes = await fetch(serperUrl, {
         method: "POST",
         headers: {
@@ -67,14 +70,14 @@ export default async function handler(req, res) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          q: utterance,
+          q: cleanQuery,
           gl: "ru",
           hl: "ru",
-          num: 5,
-          ...(isNews ? { tbs: "qdr:w" } : {})
+          num: 4
         }),
         signal: controller.signal
       });
+
       clearTimeout(timeoutId);
 
       if (serperRes.ok) {
