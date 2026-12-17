@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Привет! Я на связи. Чем помочь?",
+        text: "Привет! Джарвис на связи. Чем помочь?",
         end_session: false
       },
       session_state: { history: [] }
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   }
 
   const authKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "GigaChat-Max";
+  const model = process.env.GEMINI_MODEL || "GigaChat-3-Ultra";
   const serperKey = process.env.SERPER_API_KEY;
 
   if (!authKey) {
@@ -54,7 +54,7 @@ export default async function handler(req, res) {
   const isNews = /(новост|событ|произошл)/i.test(utterance);
   const needsSearch = isNews || /(сегодня|сейчас|курс|погода|кто такой|сколько стоит|когда|в каком году|счет|матч)/i.test(utterance);
 
-    if (serperKey && needsSearch) {
+  if (serperKey && needsSearch) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2000);
@@ -77,7 +77,6 @@ export default async function handler(req, res) {
         }),
         signal: controller.signal
       });
-
       clearTimeout(timeoutId);
 
       if (serperRes.ok) {
@@ -131,6 +130,7 @@ export default async function handler(req, res) {
       {
         role: "system",
         content: `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 700 символов), без markdown, звездочек и списков. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», просто перескажи 2–3 главных факта или заголовка из него.${searchContext}`
+      },
       ...history.slice(-16),
       { role: "user", content: utterance }
     ];
