@@ -1,5 +1,3 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-
 const USER_PROFILE = `
 Постоянная информация о пользователе (всегда учитывай в ответах при необходимости, но не пересказывай и не навязывай без повода):
 - Имя: Алексей. Обращаться строго на «вы».
@@ -45,7 +43,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Команда сохранения новой голосовой заметки
+  // Сохранение новой голосовой заметки
   const rememberMatch = utterance.match(/^(?:джарвис[\s,]*)?запомни(?:[\s,]+что)?[\s,:-]+(.+)$/i);
   if (rememberMatch && rememberMatch[1]) {
     const newNote = rememberMatch[1].trim().slice(0, 140);
@@ -63,7 +61,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Команда чтения всех сохранённых заметок
+  // Чтение сохранённых заметок
   if (/^(?:что ты запомнил|мои заметки|прочитай заметки|список заметок|что в памяти)\??$/i.test(utterance)) {
     const replyText = notes.length > 0
       ? `В памяти сохранено следующее: ${notes.join("; ")}. Хотите что-то добавить или удалить?`
@@ -77,7 +75,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Команда удаления только заметок
+  // Удаление заметок
   if (/^(?:удали заметки|очисти заметки|забудь заметки|сотри заметки)$/i.test(utterance)) {
     return res.status(200).json({
       version: "1.0",
@@ -92,7 +90,7 @@ export default async function handler(req, res) {
     });
   }
 
-  // Команда очистки только истории разговора (заметки сохраняются)
+  // Очистка истории диалога (заметки сохраняются)
   if (/^(?:забудь всё|забудь все|очисти память|сбрось память|новый диалог)$/i.test(utterance)) {
     return res.status(200).json({
       version: "1.0",
@@ -107,15 +105,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const authKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "GigaChat-3-Ultra";
+  const apiKey = process.env.GEMINI_API_KEY;
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const serperKey = process.env.SERPER_API_KEY;
 
-  if (!authKey) {
+  if (!apiKey) {
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Не задан ключ GigaChat в настройках сервера.",
+        text: "Не задан API-ключ Gemini в настройках сервера.",
         end_session: false
       }
     });
@@ -167,63 +165,46 @@ export default async function handler(req, res) {
   }
 
   try {
-    const rqUID = crypto.randomUUID();
-    const oauthDomain = ["ngw", "devices", "sberbank", "ru"].join(".");
-    const oauthUrl = "https://" + oauthDomain + ":9443/api/v2/oauth";
-
-    const tokenRes = await fetch(oauthUrl, {
-      method: "POST",
-      headers: {
-        "Authorization": `Basic ${authKey}`,
-        "RqUID": rqUID,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json"
-      },
-      body: "scope=GIGACHAT_API_PERS"
-    });
-
-    if (!tokenRes.ok) {
-      return res.status(200).json({
-        version: "1.0",
-        response: {
-          text: `Ошибка авторизации GigaChat (${tokenRes.status}). Проверьте Authorization key.`,
-          end_session: false
-        }
-      });
-    }
-
-    const tokenData = await tokenRes.json();
-    const accessToken = tokenData.access_token;
-
     const now = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full", timeStyle: "short" });
     const notesBlock = notes.length > 0
       ? `\nСохранённые голосовые заметки пользователя (обязательно учитывай их при ответе на связанные вопросы):\n- ${notes.join("\n- ")}`
       : "";
 
-    const messages = [
+    const systemInstructionText = `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${notesBlock}${searchContext}`;
+
+    const contents = [
+      ...history.slice(-12).map((msg) => ({
+        role: msg.role === "assistant" ? "model" : "user",
+        parts: [{ text: msg.content }]
+      })),
       {
-        role: "system",
-        content: `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${notesBlock}${searchContext}`
-      },
-      ...history.slice(-12),
-      { role: "user", content: utterance }
+        role: "user",
+        parts: [{ text: utterance }]
+      }
     ];
 
-    const chatDomain = ["api", "giga", "chat"].join(".");
-    const chatUrl = "https://" + chatDomain + "/v1/chat/completions";
+    const isVertexKey = apiKey.startsWith("AQ.");
+    const googleHost = isVertexKey
+      ? ["aiplatform", "googleapis", "com"].join(".")
+      : ["generativelanguage", "googleapis", "com"].join(".");
+    const apiPath = isVertexKey
+      ? `/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
+      : `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const aiRes = await fetch(chatUrl, {
+    const aiRes = await fetch("https://" + googleHost + apiPath, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-        "Accept": "application/json"
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.6,
-        max_tokens: 350
+        systemInstruction: {
+          parts: [{ text: systemInstructionText }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 350
+        }
       })
     });
 
@@ -231,14 +212,14 @@ export default async function handler(req, res) {
       return res.status(200).json({
         version: "1.0",
         response: {
-          text: `Ошибка нейросети (${aiRes.status}). Попробуйте повторить вопрос.`,
+          text: `Ошибка Gemini (${aiRes.status}). Проверьте ключ и квоту в Google Cloud.`,
           end_session: false
         }
       });
     }
 
     const data = await aiRes.json();
-    const reply = (data.choices?.[0]?.message?.content || "Не удалось сформировать ответ.")
+    const reply = (data.candidates?.[0]?.content?.parts?.[0]?.text || "Не удалось сформировать ответ.")
       .replace(/[*#_`]/g, "")
       .slice(0, 950);
 
@@ -260,11 +241,11 @@ export default async function handler(req, res) {
       }
     });
   } catch (error) {
-    console.error("GigaChat error:", error);
+    console.error("Gemini error:", error);
     return res.status(200).json({
       version: "1.0",
       response: {
-        text: "Не удалось соединиться с нейросетью. Попробуйте ещё раз.",
+        text: "Не удалось соединиться с Gemini. Попробуйте ещё раз.",
         end_session: false
       }
     });
