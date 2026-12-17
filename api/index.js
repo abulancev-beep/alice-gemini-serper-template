@@ -118,7 +118,7 @@ export default async function handler(req, res) {
         role: "system",
         content: `Ты голосовой ассистент внутри Яндекс Станции. Отвечай на русском языке кратко, понятно и по делу (максимум 2–3 предложения, не длиннее 700 символов), без markdown-разметки, звездочек и списков.${searchContext}`
       },
-      ...history.slice(-6),
+      ...history.slice(-16),
       { role: "user", content: utterance }
     ];
 
@@ -157,10 +157,10 @@ export default async function handler(req, res) {
       .slice(0, 950);
 
     const newHistory = [
-      ...history.slice(-6),
-      { role: "user", content: utterance },
-      { role: "assistant", content: reply }
-    ];
+   ...history,
+   { role: "user", content: utterance.slice(0, 120) },
+   { role: "assistant", content: reply.slice(0, 150) }
+ ].slice(-16);
 
     return res.status(200).json({
       version: "1.0",
