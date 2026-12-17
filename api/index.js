@@ -67,9 +67,13 @@ export default async function handler(req, res) {
           "X-API-KEY": serperKey,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ q: utterance, gl: "ru", hl: "ru", num: 3 }),
-        signal: controller.signal
-      });
+        body: JSON.stringify({
+          q: utterance,
+          gl: "ru",
+          hl: "ru",
+          num: 5,
+          ...(isNews ? { tbs: "qdr:w" } : {})
+        }),
       clearTimeout(timeoutId);
 
       if (serperRes.ok) {
