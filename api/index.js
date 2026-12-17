@@ -8,8 +8,8 @@ export default async function handler(req, res) {
   const body = req.body || {};
   const session = body.session || {};
   const request = body.request || {};
-  const state = body.state?.session || {};
-  const history = Array.isArray(state.history) ? state.history : [];
+  const userState = body.state?.user || {};
+  const history = Array.isArray(userState.history) ? userState.history : [];
 
   const utterance = (request.original_utterance || request.command || "").trim();
 
@@ -19,8 +19,18 @@ export default async function handler(req, res) {
       response: {
         text: "Привет! Джарвис на связи. Чем помочь?",
         end_session: false
+      }
+    });
+  }
+
+  if (/^(забудь всё|забудь все|очисти память|сбрось память|новый диалог)$/i.test(utterance)) {
+    return res.status(200).json({
+      version: "1.0",
+      response: {
+        text: "Память очищена. О чём поговорим?",
+        end_session: false
       },
-      session_state: { history: [] }
+      user_state_update: { history: [] }
     });
   }
 
@@ -30,8 +40,7 @@ export default async function handler(req, res) {
       response: {
         text: "До связи!",
         end_session: true
-      },
-      session_state: { history: [] }
+      }
     });
   }
 
@@ -45,8 +54,7 @@ export default async function handler(req, res) {
       response: {
         text: "Не задан ключ GigaChat в настройках сервера.",
         end_session: false
-      },
-      session_state: { history }
+      }
     });
   }
 
@@ -117,8 +125,7 @@ export default async function handler(req, res) {
         response: {
           text: `Ошибка авторизации GigaChat (${tokenRes.status}). Проверьте Authorization key.`,
           end_session: false
-        },
-        session_state: { history }
+        }
       });
     }
 
@@ -159,8 +166,7 @@ export default async function handler(req, res) {
         response: {
           text: `Ошибка нейросети (${aiRes.status}). Попробуйте повторить вопрос.`,
           end_session: false
-        },
-        session_state: { history }
+        }
       });
     }
 
@@ -181,7 +187,7 @@ export default async function handler(req, res) {
         text: reply,
         end_session: false
       },
-      session_state: { history: newHistory }
+      user_state_update: { history: newHistory }
     });
   } catch (error) {
     console.error("GigaChat error:", error);
@@ -190,8 +196,7 @@ export default async function handler(req, res) {
       response: {
         text: "Не удалось соединиться с нейросетью. Попробуйте ещё раз.",
         end_session: false
-      },
-      session_state: { history }
+      }
     });
   }
 }
