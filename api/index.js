@@ -21,6 +21,7 @@ export default async function handler(req, res) {
   const request = body.request || {};
   const userState = body.state?.user || {};
   const history = Array.isArray(userState.history) ? userState.history : [];
+  const notes = Array.isArray(userState.notes) ? userState.notes : [];
 
   const utterance = (request.original_utterance || request.command || "").trim();
 
@@ -34,23 +35,74 @@ export default async function handler(req, res) {
     });
   }
 
-  if (/^(забудь всё|забудь все|очисти память|сбрось память|новый диалог)$/i.test(utterance)) {
-    return res.status(200).json({
-      version: "1.0",
-      response: {
-        text: "Память диалога очищена. О чём поговорим?",
-        end_session: false
-      },
-      user_state_update: { history: [] }
-    });
-  }
-
   if (/^(хватит|выход|стоп|пока)$/i.test(utterance)) {
     return res.status(200).json({
       version: "1.0",
       response: {
         text: "До связи!",
         end_session: true
+      }
+    });
+  }
+
+  // Команда сохранения новой голосовой заметки
+  const rememberMatch = utterance.match(/^(?:джарвис[\s,]*)?запомни(?:[\s,]+что)?[\s,:-]+(.+)$/i);
+  if (rememberMatch && rememberMatch[1]) {
+    const newNote = rememberMatch[1].trim().slice(0, 140);
+    const updatedNotes = [...notes, newNote].slice(-5);
+    return res.status(200).json({
+      version: "1.0",
+      response: {
+        text: `Записал в память: ${newNote}. Что-нибудь ещё?`,
+        end_session: false
+      },
+      user_state_update: {
+        history,
+        notes: updatedNotes
+      }
+    });
+  }
+
+  // Команда чтения всех сохранённых заметок
+  if (/^(?:что ты запомнил|мои заметки|прочитай заметки|список заметок|что в памяти)\??$/i.test(utterance)) {
+    const replyText = notes.length > 0
+      ? `В памяти сохранено следующее: ${notes.join("; ")}. Хотите что-то добавить или удалить?`
+      : "Пока нет сохранённых заметок. Чтобы добавить, просто скажите: запомни, и нужный факт.";
+    return res.status(200).json({
+      version: "1.0",
+      response: {
+        text: replyText,
+        end_session: false
+      }
+    });
+  }
+
+  // Команда удаления только заметок
+  if (/^(?:удали заметки|очисти заметки|забудь заметки|сотри заметки)$/i.test(utterance)) {
+    return res.status(200).json({
+      version: "1.0",
+      response: {
+        text: "Все голосовые заметки удалены. Чем ещё помочь?",
+        end_session: false
+      },
+      user_state_update: {
+        history,
+        notes: []
+      }
+    });
+  }
+
+  // Команда очистки только истории разговора (заметки сохраняются)
+  if (/^(?:забудь всё|забудь все|очисти память|сбрось память|новый диалог)$/i.test(utterance)) {
+    return res.status(200).json({
+      version: "1.0",
+      response: {
+        text: "История диалога очищена, но ваши заметки сохранены. О чём поговорим?",
+        end_session: false
+      },
+      user_state_update: {
+        history: [],
+        notes
       }
     });
   }
@@ -144,12 +196,16 @@ export default async function handler(req, res) {
     const accessToken = tokenData.access_token;
 
     const now = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "full", timeStyle: "short" });
+    const notesBlock = notes.length > 0
+      ? `\nСохранённые голосовые заметки пользователя (обязательно учитывай их при ответе на связанные вопросы):\n- ${notes.join("\n- ")}`
+      : "";
+
     const messages = [
       {
         role: "system",
-        content: `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${searchContext}`
+        content: `Текущая дата и время (Москва): ${now}. Тебя зовут Джарвис, ты персональный интеллектуальный голосовой ассистент. Отвечай на русском языке кратко (2–3 предложения, до 650 символов), без markdown, звездочек и списков, чтобы текст легко воспринимался на слух. В самом конце ответа всегда добавляй одно короткое естественное предложение, предлагающее 1–2 конкретных варианта, как продолжить разговор по этой теме. Никогда не говори, что у тебя нет доступа к интернету или новостям в реальном времени. Если ниже есть блок «Актуальная информация из поиска», обязательно опирайся на него как на самые свежие факты и перескажи суть.\n${USER_PROFILE}${notesBlock}${searchContext}`
       },
-      ...history.slice(-16),
+      ...history.slice(-12),
       { role: "user", content: utterance }
     ];
 
@@ -188,9 +244,9 @@ export default async function handler(req, res) {
 
     const newHistory = [
       ...history,
-      { role: "user", content: utterance.slice(0, 120) },
-      { role: "assistant", content: reply.slice(0, 150) }
-    ].slice(-16);
+      { role: "user", content: utterance.slice(0, 100) },
+      { role: "assistant", content: reply.slice(0, 120) }
+    ].slice(-12);
 
     return res.status(200).json({
       version: "1.0",
@@ -198,7 +254,10 @@ export default async function handler(req, res) {
         text: reply,
         end_session: false
       },
-      user_state_update: { history: newHistory }
+      user_state_update: {
+        history: newHistory,
+        notes
+      }
     });
   } catch (error) {
     console.error("GigaChat error:", error);
